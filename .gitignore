@@ -8,8 +8,6 @@ __pycache__/
 # Mac system files
 .DS_Store
 
-# Embedding models (uploaded to Drive instead)
-*.pt
 
 # Logs
 *.log
