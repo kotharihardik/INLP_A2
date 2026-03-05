@@ -1,0 +1,15 @@
+# Python virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Mac system files
+.DS_Store
+
+# Embedding models (uploaded to Drive instead)
+*.pt
+
+# Logs
+*.log

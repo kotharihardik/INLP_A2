@@ -1,0 +1,204 @@
+# Assignment 2 
+
+
+---
+
+## Overview
+
+This assignment implements three components:
+
+1. **Section 1** — Word embedding training using two approaches: SVD on a PPMI co-occurrence matrix (`svd_embeddings.py`) and Skip-Gram with Negative Sampling (`word2vec.py`), both trained on the Brown Corpus.
+2. **Section 2** — Analogy tests and gender bias analysis on all three embedding types (SVD, Skip-Gram, pre-trained GloVe), run inside `pos_tagger.py`.
+3. **Section 3 & 4** — MLP-based POS tagger trained with a sliding-window approach using each embedding variant, with evaluation, confusion matrix generation, and error analysis (`pos_tagger.py`).
+
+---
+
+## Requirements
+
+Python 3.8 or higher is required. Install all dependencies with:
+
+```bash
+pip install torch nltk numpy scipy scikit-learn matplotlib gensim
+```
+
+| Package | Purpose |
+|---|---|
+| torch | Skip-Gram model, MLP tagger, saving `.pt` files |
+| nltk | Brown Corpus loading (auto-downloaded on first run) |
+| numpy | Matrix operations, PPMI, SVD preprocessing |
+| scipy | Sparse matrix construction and truncated SVD |
+| scikit-learn | Accuracy, Macro-F1, confusion matrix computation |
+| matplotlib | Confusion matrix plots saved to `outputs/` |
+| gensim | Downloading and loading pre-trained GloVe vectors |
+
+
+
+---
+
+## File Structure
+
+```
+<roll>_A2/
+├── embeddings/                      # All .pt model files (generated at runtime)
+│   ├── svd.pt                       # SVD word vectors
+│   ├── skipgram.pt                  # Skip-Gram word vectors
+│   ├── pos_svd.pt                   # Trained MLP POS tagger (SVD input)
+│   ├── pos_skip_gram.pt             # Trained MLP POS tagger (Skip-Gram input)
+│   └── pos_glove.pt                 # Trained MLP POS tagger (GloVe input)
+├── svd_embeddings.py                # Section 1.1 — SVD embeddings
+├── word2vec.py                      # Section 1.2 — Skip-Gram embeddings
+├── pos_tagger.py                    # Sections 2, 3, 4 — Analysis + POS tagger
+├── README.md
+└── report.pdf
+```
+
+
+---
+
+## Step-by-Step Instructions
+
+Scripts must be run **in order**: SVD → Skip-Gram → POS Tagger. The POS tagger loads the `.pt` files produced by the first two scripts.
+
+---
+
+### Step 1 — Train SVD Embeddings (`svd_embeddings.py`)
+
+**What it does:**
+- Downloads the Brown Corpus via NLTK (automatic, first run only).
+- Builds a sparse PPMI-weighted co-occurrence matrix with a window of ±5 and distance weighting (1/d).
+- Applies truncated SVD (k = 100) to produce word vectors.
+- L2-normalises all vectors and saves them.
+
+**Run:**
+```bash
+python svd_embeddings.py
+```
+
+**Expected output:**
+```
+[SVD] Vocabulary size (min_freq=5): 14221
+[SVD] Co-occurrence matrix built: 14221×14221
+[SVD] PPMI weighting applied.
+[SVD] Running truncated SVD (k=100) …
+[SVD] Embeddings shape: (14221, 100)
+[SVD] Saved embeddings → embeddings/svd.pt
+[SVD] Done.
+```
+
+**Saved file:** `embeddings/svd.pt`  
+Contains keys: `embeddings` (tensor), `vocab` (word→index dict), `dim` (int).
+
+---
+
+### Step 2 — Train Skip-Gram Embeddings (`word2vec.py`)
+
+**What it does:**
+- Loads the Brown Corpus and builds a vocabulary (min frequency = 5).
+- Applies Mikolov subsampling to down-weight frequent words.
+- Builds a (center, context) pair dataset with window size 5.
+- Trains a Skip-Gram model with Negative Sampling (K = 10) using SparseAdam.
+- L2-normalises the center embeddings and saves them.
+
+**Run with default hyperparameters:**
+```bash
+python word2vec.py
+```
+
+The script prints all hyperparameters before training begins, so you can confirm the configuration at a glance.
+
+**Run hyperparameter tuning (optional — useful for viva):**
+```bash
+python word2vec.py --tune
+```
+
+The tuning mode performs a grid search over:
+- `window_size` ∈ {3, 5, 8}
+- `embedding_dim` ∈ {50, 100, 200}
+- `neg_samples` ∈ {5, 10, 15}
+
+Each configuration is trained for 3 epochs and evaluated on a small analogy task. The best configuration is printed clearly, then re-trained for the full 10 epochs and saved. Use the printed best hyperparameters in your report.
+
+**Expected output (default run):**
+```
+[Skip-Gram] Vocab size: 14221
+[Skip-Gram] Training pairs: 3,698,920
+[Skip-Gram] Epoch 1/10  avg loss: 3.9099
+...
+[Skip-Gram] Epoch 10/10  avg loss: 2.9477
+[Skip-Gram] Saved embeddings → embeddings/skipgram.pt
+```
+
+**Saved file:** `embeddings/skipgram.pt`  
+Contains keys: `embeddings` (tensor), `vocab` / `word2idx` (word→index dict), `dim` (int).
+
+---
+
+### Step 3 — POS Tagger + Analysis (`pos_tagger.py`)
+
+**What it does:**
+
+This single script covers Sections 2, 3, and 4 of the assignment:
+
+- **Section 2.1** — Runs analogy tests (Paris:France::Delhi:?, King:Man::Queen:?, Swim:Swimming::Run:?) on SVD, Skip-Gram, and GloVe embeddings and prints top-5 results with cosine scores.
+- **Section 2.2** — Computes cosine similarity between profession words (*doctor*, *nurse*, *homemaker*) and gendered words (*man*, *woman*) using GloVe only, and reports the gender bias delta.
+- **Section 3** — Trains an MLP POS tagger (2 hidden layers, sliding window of ±2 words) on the Brown Corpus using each of the 3 embedding variants. Saves the best checkpoint per variant.
+- **Section 3.4** — Evaluates on the test set, prints accuracy and Macro-F1, saves confusion matrix plots to `outputs/`.
+- **Section 4** — Runs error analysis on all 3 trained models without re-training: collects mis-predicted tokens, shows the top confusion pairs, and prints 5 sample errors with sentence context and an explanation.
+
+**Full run (recommended):**
+```bash
+python pos_tagger.py
+```
+
+Runs Section 2 analysis first, then trains all 3 POS tagger variants in sequence, then runs error analysis.
+
+**Analysis only (Section 2, no training):**
+```bash
+python pos_tagger.py --analysis
+```
+
+Use this if you only want to see the analogy and bias results without waiting for POS training. Requires `embeddings/svd.pt` and `embeddings/skipgram.pt` to already exist.
+
+
+**Saved files:**
+- `embeddings/pos_svd.pt` — MLP weights + tag vocabulary for SVD variant
+- `embeddings/pos_skip_gram.pt` — MLP weights + tag vocabulary for Skip-Gram variant
+- `embeddings/pos_glove.pt` — MLP weights + tag 
+
+---
+
+## Expected Results
+
+### Word Embeddings
+
+| Model | Vocabulary | Embedding Dim |
+|---|---|---|
+| SVD | 14,221 | 100 |
+| Skip-Gram | 14,221 | 100 |
+| GloVe (pre-trained) | 400,000 | 100 |
+
+### POS Tagger (Test Set)
+
+| Embedding | Test Accuracy | Test Macro-F1 |
+|---|---|---|
+| SVD | 0.9621 | 0.9050 |
+| Skip-Gram | 0.9421 | 0.8790 |
+| **GloVe** | **0.9778** | **0.9444** |
+
+GloVe is the best-performing model. Confusion matrix plots for all three variants are saved to `outputs/`.
+
+---
+
+## Reproducibility
+
+All scripts fix the random seed to **42** at the start:
+
+```python
+random.seed(42)
+np.random.seed(42)
+torch.manual_seed(42)
+```
+
+Re-running any script with the same seed and corpus should reproduce the same vocabulary, splits, and results.
+
+---
